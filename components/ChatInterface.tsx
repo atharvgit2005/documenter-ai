@@ -61,8 +61,8 @@ export function ChatInterface({ messages, files, onSendMessage, onApproveTool, o
             const res = await fetch('/api/git-status');
             const data = await res.json();
             if (res.ok) setGitStatus(data);
-        } catch (e) {
-            console.error("Failed to check git status");
+        } catch (e: any) {
+            console.error("Failed to check git status:", e.message || e);
         }
     };
 

@@ -5,21 +5,24 @@ import { addToHistory } from '@/lib/history';
 import { Octokit } from 'octokit';
 import { parseRepoString } from '@/lib/github-utils';
 
+import { getAuthenticatedToken } from '@/lib/server/auth';
+
 export async function POST(req: Request) {
     try {
         const { filePath, content, prompt } = await req.json();
+
 
         if (!filePath || typeof content !== 'string') {
             return NextResponse.json({ error: 'Missing filePath or content' }, { status: 400 });
         }
 
         const normalizedPath = path.normalize(filePath);
-        // Safety check: ensure file is within allowed paths (README.md or docs/...)
+        // Safety check
         if (!normalizedPath.startsWith('docs/') && normalizedPath !== 'README.md') {
             return NextResponse.json({ error: 'Invalid file path. Only README.md or files in docs/ are allowed.' }, { status: 403 });
         }
 
-        const token = req.headers.get('x-github-token');
+        const token = await getAuthenticatedToken(req);
         const repoString = req.headers.get('x-github-repo');
 
         // GitHub Mode

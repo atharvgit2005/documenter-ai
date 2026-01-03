@@ -5,20 +5,35 @@ import { Octokit } from 'octokit';
 
 import { parseRepoString } from '@/lib/github-utils';
 
+import { getAuthenticatedToken } from '@/lib/server/auth';
+
 export async function GET(req: Request) {
-  const token = req.headers.get('x-github-token');
+  // Try to get token from header OR session
+  const token = await getAuthenticatedToken(req);
   const repoString = req.headers.get('x-github-repo');
 
-  // GitHub Mode
-  if (token && repoString) {
+  console.log(`[ReadDocs] Token Present: ${!!token}, Repo: ${repoString}`);
+
+  // GitHub Mode (Strict)
+  if (repoString) {
+    // 1. Auth Check
+    if (!token) {
+      return NextResponse.json({ error: "Unauthorized. Please log in to view this repository." }, { status: 401 });
+    }
+
     try {
       const parsed = parseRepoString(repoString);
       if (!parsed) {
-        return NextResponse.json({ error: "Invalid repository format. Please use 'owner/repo' or full URL." }, { status: 400 });
+        return NextResponse.json({ error: "Invalid repository format. Please use 'owner/repo'." }, { status: 400 });
       }
       const { owner, repo } = parsed;
       const octokit = new Octokit({ auth: token });
       const files = [];
+
+      console.log(`[ReadDocs] Fetching remote: ${owner}/${repo}`);
+
+      // Try to get default branch or just use query
+      // By default `getContent` uses default branch.
 
       // 1. Fetch README
       try {
@@ -34,8 +49,8 @@ export async function GET(req: Request) {
             content: Buffer.from(readme.content, 'base64').toString('utf-8'),
           });
         }
-      } catch (e) {
-        console.warn("No README found or error fetching it via API");
+      } catch (e: any) {
+        console.warn(`[ReadDocs] No README found for ${owner}/${repo}: ${e.status}`);
       }
 
       // 2. Fetch docs/ folder
@@ -54,27 +69,40 @@ export async function GET(req: Request) {
                 repo,
                 path: file.path,
               });
+
+              // Handle base64 content safely
+              const rawContent = fileContent.content || '';
+              const decoded = Buffer.from(rawContent, 'base64').toString('utf-8');
+
               files.push({
                 name: file.name,
                 path: file.path,
-                content: Buffer.from(fileContent.content, 'base64').toString('utf-8'),
+                content: decoded,
               });
             }
           }
         }
-      } catch (e) {
-        console.warn("No docs/ folder found or error via API", e);
+      } catch (e: any) {
+        console.warn(`[ReadDocs] No docs/ folder for ${owner}/${repo}: ${e.status}`);
+      }
+
+      // If we found NO files, it might be a structure mismatch or empty repo.
+      // We should still return the empty list (or error?) so the UI shows "No docs found" instead of local files.
+      if (files.length === 0) {
+        return NextResponse.json({ files: [], warning: "No markdown files found in README.md or docs/ folder." });
       }
 
       return NextResponse.json({ files });
     } catch (error: any) {
       console.error("GitHub API Error in read-docs:", error);
-      return NextResponse.json({ error: "Failed to fetch from GitHub: " + error.message }, { status: 500 });
+      return NextResponse.json({ error: `GitHub Error: ${error.message} (Status: ${error.status})` }, { status: error.status || 500 });
     }
   }
 
-  // Local FS Mode (Fallback)
+  // Local FS Mode (Only if NO repoString provided)
+  // ... existing local logic ...
   try {
+    console.log("[ReadDocs] Mode: Local");
     const docsDir = path.join(process.cwd(), 'docs');
     const readmePath = path.join(process.cwd(), 'README.md');
 

@@ -49,19 +49,46 @@ export default function Home() {
     setIsTerminalOpen(true);
   };
 
-  // Load Config on Mount
+  // Load Config on Mount & Handle OAuth Callback
   useEffect(() => {
+    // Check for URL params first
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('github_token');
+    const username = params.get('username');
+    const loginSuccess = params.get('login_success');
+
     const stored = localStorage.getItem("documenter_config");
-    if (stored) {
+    let currentConfig: AppConfig | null = stored ? JSON.parse(stored) : null;
+
+    if (token) {
+      // We have a new token from OAuth!
+      currentConfig = {
+        geminiKey: currentConfig?.geminiKey || '', // Preserve existing
+        githubToken: token,
+        githubRepo: currentConfig?.githubRepo || ''
+      };
+      localStorage.setItem("documenter_config", JSON.stringify(currentConfig));
+      setConfig(currentConfig);
+
+      // Clean URL
+      window.history.replaceState({}, document.title, "/");
+      addLog(`Successfully logged in as ${username || 'GitHub User'}`);
+    } else if (stored) {
       setConfig(JSON.parse(stored));
     } else {
       setSettingsOpen(true);
+    }
+
+    if (params.get('error')) {
+      addLog(`❌ Auth Error: ${params.get('error')}`);
+      window.history.replaceState({}, document.title, "/");
     }
   }, []);
 
   // Reload files when config changes
   useEffect(() => {
     if (config) {
+      setFiles([]); // Clear existing files to show loading state
       loadFiles();
     }
   }, [config]);
@@ -69,13 +96,23 @@ export default function Home() {
   // Load files
   const loadFiles = () => {
     if (!config) return;
+
+    console.log("LoadFiles Config:", config.githubRepo, "Token Length:", config.githubToken?.length);
+
+    // Prepare headers
+    const headers: HeadersInit = {
+      'x-gemini-key': config.geminiKey,
+      'x-github-repo': config.githubRepo
+    };
+
+    // Only attach manual token if it exists (otherwise use cookie)
+    if (config.githubToken) {
+      headers['x-github-token'] = config.githubToken.trim();
+    }
+
     setIsLoadingFiles(true);
     fetch('/api/read-docs', {
-      headers: {
-        'x-gemini-key': config.geminiKey,
-        'x-github-token': config.githubToken,
-        'x-github-repo': config.githubRepo
-      }
+      headers
     })
       .then(res => res.json())
       .then(data => {
@@ -221,13 +258,22 @@ export default function Home() {
         selectedFile={selectedFile}
         onSelectFile={setSelectedFile}
         isLoading={isLoadingFiles}
+        currentRepo={config?.githubRepo}
+        onSelectRepo={(repo) => {
+          if (config) {
+            const newConfig = { ...config, githubRepo: repo };
+            setConfig(newConfig);
+            localStorage.setItem("documenter_config", JSON.stringify(newConfig));
+            addLog(`Switched repo to: ${repo}`);
+          }
+        }}
         onDeleteFile={async (path) => {
           await handleApproveTool({ name: 'delete_file', args: { filePath: path } });
         }}
       />
       <main className="flex-1 flex flex-col min-w-0">
         <div className="flex-1 overflow-hidden relative flex flex-col">
-          {selectedFile ? (
+          {selectedFile && files.find(f => f.path === selectedFile) ? (
             <FileViewer
               file={files.find(f => f.path === selectedFile)!}
               onClose={() => setSelectedFile(null)}

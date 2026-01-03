@@ -135,11 +135,15 @@ async function getProjectContext(token?: string, repoString?: string): Promise<s
     }
 }
 
+import { getAuthenticatedToken } from '@/lib/server/auth';
+
+// ...
+
 export async function POST(req: Request) {
     try {
         const headers = req.headers;
         const apiKey = headers.get('x-gemini-key') || process.env.GEMINI_API_KEY;
-        const githubToken = headers.get('x-github-token') || undefined;
+        const githubToken = await getAuthenticatedToken(req) || undefined;
         const githubRepo = headers.get('x-github-repo') || undefined;
 
         if (!apiKey) {

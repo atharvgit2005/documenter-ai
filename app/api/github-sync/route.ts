@@ -6,12 +6,14 @@ import path from 'path';
 
 import { parseRepoString } from '@/lib/github-utils';
 
+import { getAuthenticatedToken } from '@/lib/server/auth';
+
 export async function POST(req: Request) {
     try {
         const { commitMessage } = await req.json();
 
         const headers = req.headers;
-        const GITHUB_TOKEN = headers.get('x-github-token') || process.env.GITHUB_TOKEN;
+        const GITHUB_TOKEN = await getAuthenticatedToken(req) || process.env.GITHUB_TOKEN;
         const REPO_STRING = headers.get('x-github-repo') || process.env.GITHUB_REPO; // This usually holds owner/repo in env too? Or separate? 
         // Env vars were separate: GITHUB_OWNER, GITHUB_REPO. Let's support both.
 

@@ -1,11 +1,12 @@
+
 import { useMemo } from "react";
-import { Folder, FileText, Loader2, Trash2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { FileTree } from "@/components/FileTree";
 import { buildFileTree } from "@/lib/tree-utils";
+import { RepoPicker } from "@/components/RepoPicker";
+import { LoginButton } from "@/components/LoginButton";
 
 interface DocFile {
     name: string;
@@ -18,9 +19,11 @@ interface SidebarProps {
     onSelectFile: (path: string) => void;
     onDeleteFile: (path: string) => void;
     isLoading: boolean;
+    currentRepo?: string;
+    onSelectRepo?: (repo: string) => void;
 }
 
-export function Sidebar({ files, selectedFile, onSelectFile, onDeleteFile, isLoading }: SidebarProps) {
+export function Sidebar({ files, selectedFile, onSelectFile, onDeleteFile, isLoading, currentRepo, onSelectRepo }: SidebarProps) {
     const treeData = useMemo(() => buildFileTree(files), [files]);
 
     const handleDelete = (path: string) => {
@@ -31,11 +34,21 @@ export function Sidebar({ files, selectedFile, onSelectFile, onDeleteFile, isLoa
 
     return (
         <div className="w-64 border-r bg-sidebar h-full flex flex-col">
-            <div className="p-4 border-b">
-                <h2 className="font-semibold flex items-center gap-2">
-                    <Folder className="w-5 h-5" />
-                    Documentation
+            <div className="p-4 border-b space-y-3">
+                <h2 className="font-semibold flex items-center gap-3">
+                    <div className="relative w-8 h-8 rounded-lg overflow-hidden border bg-background shadow-sm">
+                        <img
+                            src="/logo.jpg"
+                            alt="Documenter Logo"
+                            className="w-full h-full object-cover"
+                        />
+                    </div>
+                    <span className="tracking-tight text-lg">Documenter</span>
                 </h2>
+
+                {onSelectRepo && (
+                    <RepoPicker onSelect={onSelectRepo} currentRepo={currentRepo} />
+                )}
             </div>
 
             <ScrollArea className="flex-1">
@@ -55,12 +68,13 @@ export function Sidebar({ files, selectedFile, onSelectFile, onDeleteFile, isLoa
                 </div>
             </ScrollArea>
 
-            <div className="p-4 border-t text-xs text-muted-foreground flex justify-between items-center">
-                <p>Documenter v2.0</p>
-                <a href="/history" className="hover:underline hover:text-primary">History</a>
+            <div className="p-4 border-t text-xs text-muted-foreground flex flex-col gap-2">
+                <div className="flex justify-between items-center w-full">
+                    <p>Documenter v2.0</p>
+                    <a href="/history" className="hover:underline hover:text-primary">History</a>
+                </div>
+                <LoginButton />
             </div>
         </div>
     );
 }
-
-
